@@ -29067,7 +29067,7 @@ var require_pageLines = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // lib/stamp.js
 var require_stamp = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var BUILD_STAMP = "1.6.2-9d352ca-dirty";
+	var BUILD_STAMP = "1.6.4-963379a-dirty";
 	module.exports = { STAMP: BUILD_STAMP.indexOf("TUBE_STAMP") === -1 ? BUILD_STAMP : "unstamped" };
 }));
 // lib/links.js

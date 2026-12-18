@@ -1,4 +1,4 @@
-import { configRead, findByPrototype, findBySource, findComponent, sourceOf } from '../../framework/index.js';
+import { configRead, findByPrototype, sourceOf } from '../../framework/index.js';
 
 const getterOf = (prototype, name) => {
     const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
@@ -22,7 +22,7 @@ const settingOf = (endpoint) => {
     return configRead(key) === undefined ? null : { key, on: data.boolValue };
 };
 
-const state = { booleans: false, notes: false, redrawName: null };
+const state = { booleans: false, redrawName: null };
 
 function claimBooleanRows() {
     if (state.booleans) return true;
@@ -44,66 +44,6 @@ function claimBooleanRows() {
     });
 
     state.booleans = true;
-    return true;
-}
-
-// Notes only ever ride on switch rows. Wrapping the action renderer's template left every action row's detail panel blank (Segments to skip, Tube launcher, pickers).
-const NOTE_ROWS = ['ytlr-setting-boolean-renderer'];
-
-// Built with YouTube's own hyperscript since nodes carry a private stamp — its minified body returns a `{type,props,children}` object, not `.type = x`.
-const findHyperscript = () => findBySource('type:', 'props:', 'children:');
-
-const noteFor = (H, note) => H(
-    'div',
-    { className: 'wFmJpd', idomKey: 'tube-note' },
-    H('div', { className: 'vAMQc', 'aria-label': note }, note)
-);
-
-const withNote = (original, H) => function withTubeNote(props, rowState) {
-    const tree = original.call(this, props, rowState);
-    const note = props && props.data && props.data.tubeNote;
-
-    if (note && tree && Array.isArray(tree.children)) tree.children.push(noteFor(H, note));
-
-    return tree;
-};
-
-// Rows already on screen were built before the accessor existed; reassigning makes it fire.
-const restamp = (row) => {
-    const instance = row.__instance;
-    if (!instance || !Object.prototype.hasOwnProperty.call(instance, 'template')) return;
-
-    const original = instance.template;
-    delete instance.template;
-    instance.template = original;
-};
-
-// `template` is assigned per instance in the constructor, so the wrap has to be an accessor.
-const claimNotesOn = (tag, H) => {
-    const component = findComponent(tag);
-    if (!component) return false;
-
-    Object.defineProperty(component.prototype, 'template', {
-        configurable: true,
-        get: function () { return this.tubeTemplate; },
-        set: function (original) { this.tubeTemplate = withNote(original, H); }
-    });
-
-    Array.from(document.querySelectorAll(tag)).forEach(restamp);
-    return true;
-};
-
-function claimActionRows() {
-    if (state.notes) return true;
-
-    const H = findHyperscript();
-    if (!H) return false;
-
-    const claimed = NOTE_ROWS.map((tag) => claimNotesOn(tag, H));
-    if (claimed.indexOf(false) !== -1) return false;
-
-    state.notes = true;
-    redrawSettingRows();
     return true;
 }
 
@@ -151,4 +91,4 @@ function redrawSettingRows() {
     Array.from(document.querySelectorAll(ROWS)).forEach(redraw);
 }
 
-export { claimBooleanRows, claimActionRows, redrawSettingRows, ROWS };
+export { claimBooleanRows, redrawSettingRows, ROWS };

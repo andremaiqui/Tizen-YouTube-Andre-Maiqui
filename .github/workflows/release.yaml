@@ -195,13 +195,22 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: ${{ steps.metadata.outputs.name }}
           body: |
-            Tizen 5.5 ou superior — compatível com Tizen 5.5 ou versões posteriores.
+            ## O que mudou
 
-            Tizen 5.0 ou inferior — compatível com Tizen 5.0 ou versões anteriores.
+            Corrigimos as páginas de Configurações que podiam ficar vazias ao selecionar opções de ligar e desligar, como Ad blocking, SponsorBlock, DeArrow e outras. Isso acontecia porque a personalização dependia de um detalhe interno do YouTube que mudou em uma atualização do app para TV.
 
-            Atualização do sistema de CI e publicação automática.
-            Correções e melhorias gerais do projeto.
-            Pacotes Tizen 5.0 e Tizen 5.5 incluídos nos assets.
+            As opções agora usam o resumo padrão do YouTube. As descrições e observações dos recursos continuam disponíveis, sem depender daquele template interno.
+
+            ## Qual arquivo baixar
+
+            - **Tizen 5.5 ou superior:** baixe o arquivo que termina em `tizen-5.5.wgt`.
+            - **Tizen 5.0:** baixe o arquivo que termina em `tizen-5.0.wgt`.
+
+            Os dois arquivos estão anexados a esta release. Instale o pacote correspondente à sua TV usando o Tizen Homebrew.
+
+            ## Observação
+
+            Esta versão corrige a exibição das configurações afetadas pela atualização do YouTube TVHTML5 e mantém os recursos existentes do app.
           draft: false
           generate_release_notes: false
           prerelease: ${{ contains(github.ref_name, '-') }}
