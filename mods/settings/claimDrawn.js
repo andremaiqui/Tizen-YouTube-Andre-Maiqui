@@ -1,4 +1,4 @@
-import { ROWS, claimActionRows, claimBooleanRows } from './settingComponents.js';
+import { ROWS, claimBooleanRows } from './settingComponents.js';
 import { claimVersionPanel } from './aboutPatch.js';
 
 const SETTLING_ATTEMPTS = 20;
@@ -8,9 +8,8 @@ const PATIENT_ATTEMPTS = 120;
 
 const claimDrawnRows = (attempt = 0) => {
     const claimed = claimBooleanRows();
-    const annotated = claimActionRows();
     const stamped = claimVersionPanel();
-    if (claimed && annotated && stamped) return;
+    if (claimed && stamped) return;
 
     const settling = attempt < SETTLING_ATTEMPTS;
     if (!settling && !document.querySelector(ROWS)) return;
