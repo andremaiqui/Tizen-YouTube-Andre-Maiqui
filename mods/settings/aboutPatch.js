@@ -1,14 +1,11 @@
 import { redrawSettingRows } from './settingComponents.js';
-import { sourceOf, VERSION } from '../../framework/index.js';
+import { sourceOf } from '../../framework/index.js';
 
 const PANEL = 'ytlr-setting-app-version';
-const STAMP = `version ${VERSION} Andre Maiqui`;
-
 const RENDERS = 'this.template(';
 
-// The same facts the phone-facing /diag page shows under "This TV" — Patch stands on its own
-// since it never needs a fetch, everything else arrives once /__tube/facts answers.
-const extra = { rows: [{ key: 'Patch', value: STAMP }] };
+// Runtime facts shown alongside the build-derived Patch row in the About panel.
+const extra = { rows: [] };
 
 fetch('/__tube/facts')
     .then((res) => res.json())

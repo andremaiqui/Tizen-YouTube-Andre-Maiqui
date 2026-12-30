@@ -5,6 +5,7 @@ const http = require('http');
 const https = require('https');
 
 const postmortem = require('./postmortem.js');
+const { safeUrl } = require('./safeUrl.js');
 const bigheaders = require('./bigheaders.js');
 
 // A booting page opens about thirty requests at once.
@@ -138,7 +139,7 @@ const send = (url, req, headers, fresh) => {
 
         return attempt().catch((error) => {
             if (bigheaders.isHeaderOverflow(error) && !streamed && url.indexOf('https:') === 0) {
-                postmortem.note('upstream', `header overflow on ${url.slice(0, 80)} — retrying over http2`);
+                postmortem.note('upstream', `header overflow on ${safeUrl(url).slice(0, 80)} — retrying over http2`);
                 return bigheaders.fetchOverHttp2(url, { method: req.method, headers });
             }
 
@@ -148,7 +149,7 @@ const send = (url, req, headers, fresh) => {
             // A streamed body cannot be sent twice.
             if (!dead || !replayable) throw error;
 
-            postmortem.note('upstream', `${postmortem.describe(error)} on ${req.method} ${url.slice(0, 80)}`
+            postmortem.note('upstream', `${postmortem.describe(error)} on ${req.method} ${safeUrl(url).slice(0, 80)}`
                 + ' — retrying on a fresh connection');
 
             return attempt({ agent: freshAgentFor(url) });
@@ -161,7 +162,7 @@ const textOf = (response) => response.text().then((text) => ({ response, text })
 const readText = (response, url, req, headers) => textOf(response).catch((error) => {
     if (!isRetriable(error) || !isRepeatable(req)) throw error;
 
-    postmortem.note('upstream', `${postmortem.describe(error)} reading ${url.slice(0, 80)}`
+    postmortem.note('upstream', `${postmortem.describe(error)} reading ${safeUrl(url).slice(0, 80)}`
         + ' — asking again');
 
     return send(url, req, headers, true).then(textOf);

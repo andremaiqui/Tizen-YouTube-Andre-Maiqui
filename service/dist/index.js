@@ -33,10 +33,30 @@ var __copyProps = (to, from, except, desc) => {
 	return to;
 };
 var __toCommonJS = (mod) => __hasOwnProp.call(mod, "module.exports") ? mod["module.exports"] : __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+// lib/safeUrl.js
+var require_safeUrl = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var URL = require("url");
+	var safeUrl = (value) => {
+		const raw = String(value || "");
+		try {
+			const parsed = URL.parse(raw);
+			const pathname = parsed.pathname || (parsed.host ? "/" : "");
+			if (parsed.protocol && parsed.host) return `${parsed.protocol}//${parsed.host}${pathname}`;
+			if (pathname) return pathname;
+		} catch (e) {}
+		return raw.split(/[?#]/, 1)[0];
+	};
+	var safeText = (value) => String(value).replace(/https?:\/\/[^\s"'<>]+/gi, safeUrl).replace(/(^|[\s(])(\/[^\s?#"'<>]*)(?:[?#][^\s"'<>]*)/g, "$1$2");
+	module.exports = {
+		safeUrl,
+		safeText
+	};
+}));
 // lib/postmortem.js
 var require_postmortem = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { appendFileSync, readFileSync, statSync, renameSync, mkdirSync } = require("fs");
 	var { dirname } = require("path");
+	var { safeText } = require_safeUrl();
 	var LOG = process.env.TUBE_LOG || "/home/owner/share/tube/service.log";
 	var MAX_BYTES = 65536;
 	var state = { ready: false };
@@ -69,7 +89,7 @@ var require_postmortem = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		kept.next += 1;
 	};
 	var note = (what, detail) => {
-		const text = describe(detail);
+		const text = safeText(describe(detail));
 		remember(what, text);
 		try {
 			ensure();
@@ -28816,6 +28836,7 @@ var require_sending = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var http = require("http");
 	var https = require("https");
 	var postmortem = require_postmortem();
+	var { safeUrl } = require_safeUrl();
 	var bigheaders = require_bigheaders();
 	var AGENT_OPTIONS = {
 		keepAlive: true,
@@ -28922,7 +28943,7 @@ var require_sending = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			const attempt = (changed) => streamed && !buffered && !SIGNAL_BESIDE_STREAM ? fetch(url, Object.assign({}, options, changed)) : untilHeaders((signal) => fetch(url, Object.assign({}, options, changed, { signal })));
 			return attempt().catch((error) => {
 				if (bigheaders.isHeaderOverflow(error) && !streamed && url.indexOf("https:") === 0) {
-					postmortem.note("upstream", `header overflow on ${url.slice(0, 80)} — retrying over http2`);
+					postmortem.note("upstream", `header overflow on ${safeUrl(url).slice(0, 80)} — retrying over http2`);
 					return bigheaders.fetchOverHttp2(url, {
 						method: req.method,
 						headers
@@ -28931,7 +28952,7 @@ var require_sending = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				const dead = isRetriable(error) || isStalled(error);
 				if (dead) dropIdle();
 				if (!dead || !replayable) throw error;
-				postmortem.note("upstream", `${postmortem.describe(error)} on ${req.method} ${url.slice(0, 80)} — retrying on a fresh connection`);
+				postmortem.note("upstream", `${postmortem.describe(error)} on ${req.method} ${safeUrl(url).slice(0, 80)} — retrying on a fresh connection`);
 				return attempt({ agent: freshAgentFor(url) });
 			});
 		});
@@ -28942,13 +28963,49 @@ var require_sending = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	}));
 	var readText = (response, url, req, headers) => textOf(response).catch((error) => {
 		if (!isRetriable(error) || !isRepeatable(req)) throw error;
-		postmortem.note("upstream", `${postmortem.describe(error)} reading ${url.slice(0, 80)} — asking again`);
+		postmortem.note("upstream", `${postmortem.describe(error)} reading ${safeUrl(url).slice(0, 80)} — asking again`);
 		return send(url, req, headers, true).then(textOf);
 	});
 	module.exports = {
 		send,
 		readText,
 		dropAll
+	};
+}));
+// lib/localTransport.js
+var require_localTransport = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var URL = require("url");
+	var hostName = (value) => {
+		try {
+			return String(URL.parse(`http://${String(value || "")}`).hostname || "").toLowerCase();
+		} catch (e) {
+			return "";
+		}
+	};
+	var isLoopbackHost = (value) => {
+		const host = hostName(value);
+		return host === "localhost" || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(host);
+	};
+	var insecureLanRequest = (req) => !(req.socket && req.socket.encrypted) && !isLoopbackHost(req.headers && req.headers.host);
+	var isGoogleAuthRoute = (route, req) => {
+		const host = String(route.host || "").toLowerCase().replace(/:\d+$/, "");
+		let pathname = "/";
+		try {
+			pathname = URL.parse(route.url).pathname || "/";
+		} catch (e) {}
+		const accountHost = host === "accounts.google.com" || host === "accounts.youtube.com" || host.endsWith(".accounts.google.com");
+		const googleAuthPath = (/(?:^|\.)google\.com$/.test(host) || /(?:^|\.)youtube\.com$/.test(host)) && /(?:^|\/)(?:signin|sign-in|login|oauth(?:2)?|servicelogin|accountchooser|addsession|challenge|identifier|password)(?:\/|$)/i.test(pathname);
+		const raw = String(req.url || "");
+		const query = raw.indexOf("?") === -1 ? "" : raw.slice(raw.indexOf("?") + 1).split("#")[0];
+		const handoverAuth = host === "www.youtube.com" && req.path === "/tv" && query && query.split("&").some((part) => (part.split("=")[0] || "") !== "env_hideWatermark");
+		const accountCookie = /(?:^|;\s*)(?:__LocalSecure-(?:1|3)PSID(?:TS|CC)?|SID|HSID|SSID|APISID|SAPISID|LSID|OSID)=/i.test(String(req.headers && req.headers.cookie || ""));
+		const authorization = /^Bearer\s/i.test(String(req.headers && req.headers.authorization || ""));
+		return accountHost || googleAuthPath || !!handoverAuth || route.forGoogle && (accountCookie || authorization);
+	};
+	module.exports = {
+		isLoopbackHost,
+		insecureLanRequest,
+		isGoogleAuthRoute
 	};
 }));
 // lib/cobaltContent.js
@@ -29067,7 +29124,7 @@ var require_pageLines = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // lib/stamp.js
 var require_stamp = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var BUILD_STAMP = "1.6.4-963379a-dirty";
+	var BUILD_STAMP = "1.6.5-0918b9a-dirty";
 	module.exports = { STAMP: BUILD_STAMP.indexOf("TUBE_STAMP") === -1 ? BUILD_STAMP : "unstamped" };
 }));
 // lib/links.js
@@ -29654,6 +29711,8 @@ var require_proxy = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { localOrigin, proxyPrefix, noteHost } = require_origin();
 	var { YOUTUBE_ORIGIN, routeFor, headersFor } = require_route();
 	var { readText, send } = require_sending();
+	var { safeUrl } = require_safeUrl();
+	var { insecureLanRequest, isGoogleAuthRoute } = require_localTransport();
 	var { rewriteAttestation, rewriteBody, rerouteAbr, rewriteSetCookie, hidesWatermark, withHiddenWatermark, rewriteStaticHosts } = require_rewrites();
 	var cobalt = require_cobaltIfItLoads()();
 	var UPDATE_CHECK = "https://tools.google.com/service/update2/json";
@@ -29689,7 +29748,7 @@ var require_proxy = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			const watching = dev.journal.wanted();
 			const tracing = state.traced < TRACE_LIMIT;
 			if (!watching && !tracing) return next();
-			const path = String(req.url || req.originalUrl);
+			const path = safeUrl(req.url || req.originalUrl);
 			const ours = path.indexOf("/__tube/") === 0;
 			const asked = `${req.method} ${path.slice(0, 150)}`;
 			if (watching && !ours) dev.journal.service("asked", asked);
@@ -29746,6 +29805,7 @@ var require_proxy = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				return res.status(502).end();
 			}
 			const route = routeFor(req);
+			if (insecureLanRequest(req) && isGoogleAuthRoute(route, req)) return res.status(403).type("text/plain").send("tube: account sign-in is disabled over the insecure LAN fallback; reconnect to the local service");
 			if (route.blocked) {
 				dev.journal.service("blocked", `upstream ${route.host || "unknown"}`);
 				return res.status(403).type("text/plain").send("tube: upstream host is not allowed");
@@ -29754,13 +29814,13 @@ var require_proxy = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			const headers = headersFor(req, route);
 			res.on("error", () => res.destroy());
 			const fail = (what, error) => {
-				postmortem.note("upstream", `${what} on ${route.url.slice(0, 90)}: ${postmortem.describe(error)}`);
-				dev.journal.service("failed", `${what} ${route.url.slice(0, 110)}`);
+				postmortem.note("upstream", `${what} on ${safeUrl(route.url).slice(0, 90)}: ${postmortem.describe(error)}`);
+				dev.journal.service("failed", `${what} ${safeUrl(route.url).slice(0, 110)}`);
 				if (res.headersSent) return res.destroy();
 				return res.status(500).type("text/plain").send(`tube: ${what}`);
 			};
 			return send(route.url, req, headers).then((response) => {
-				if (route.isBypass) dev.journal.service("answered", `${response.status} ${route.url.slice(0, 110)}`);
+				if (route.isBypass) dev.journal.service("answered", `${response.status} ${safeUrl(route.url).slice(0, 110)}`);
 				const contentType = response.headers.get("content-type") || "";
 				if (!TEXTUAL.some((type) => contentType.indexOf(type) !== -1)) {
 					res.status(response.status);
@@ -30313,8 +30373,9 @@ var require_diagRoutes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // lib/routeErrors.js
 var require_routeErrors = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var postmortem = require_postmortem();
+	var { safeUrl } = require_safeUrl();
 	var attach = (app) => app.use((error, req, res, next) => {
-		postmortem.note("route", `${req.method} ${String(req.url).slice(0, 90)}: ${postmortem.describe(error)}`);
+		postmortem.note("route", `${req.method} ${safeUrl(req.url).slice(0, 90)}: ${postmortem.describe(error)}`);
 		if (res.headersSent) return res.destroy();
 		return res.status(500).type("text/plain").send(`tube: ${error && error.message}`);
 	});
@@ -30326,6 +30387,7 @@ var require_upgrade = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var https = require("https");
 	var URL = require("url");
 	var postmortem = require_postmortem();
+	var { safeUrl } = require_safeUrl();
 	var { isAllowedWebSocketTarget } = require_hostPolicy();
 	var targetOf = (req) => {
 		const raw = String(req.url || "");
@@ -30400,7 +30462,7 @@ var require_upgrade = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				});
 				upstream.pipe(socket);
 				socket.pipe(upstream);
-				postmortem.note("upgrade", `open ${target.host}:${target.port}${target.path}`);
+				postmortem.note("upgrade", `open ${target.host}:${target.port}${safeUrl(target.path)}`);
 				const close = () => {
 					if (moved.closed) return;
 					moved.closed = true;

@@ -11,6 +11,8 @@ const { upstream } = require('./knobs.js');
 const { localOrigin, proxyPrefix, noteHost } = require('./origin.js');
 const { YOUTUBE_ORIGIN, routeFor, headersFor } = require('./route.js');
 const { readText, send } = require('./sending.js');
+const { safeUrl } = require('./safeUrl.js');
+const { insecureLanRequest, isGoogleAuthRoute } = require('./localTransport.js');
 const {
     rewriteAttestation, rewriteBody, rerouteAbr, rewriteSetCookie,
     hidesWatermark, withHiddenWatermark, rewriteStaticHosts
@@ -59,7 +61,7 @@ const create = () => {
         const tracing = state.traced < TRACE_LIMIT;
         if (!watching && !tracing) return next();
 
-        const path = String(req.url || req.originalUrl);
+        const path = safeUrl(req.url || req.originalUrl);
         const ours = path.indexOf('/__tube/') === 0;
         const asked = `${req.method} ${path.slice(0, 150)}`;
 
@@ -149,6 +151,11 @@ const attachFallback = (app) => {
 
         const route = routeFor(req);
 
+        if (insecureLanRequest(req) && isGoogleAuthRoute(route, req)) {
+            return res.status(403).type('text/plain')
+                .send('tube: account sign-in is disabled over the insecure LAN fallback; reconnect to the local service');
+        }
+
         if (route.blocked) {
             dev.journal.service('blocked', `upstream ${route.host || 'unknown'}`);
             return res.status(403).type('text/plain').send('tube: upstream host is not allowed');
@@ -167,8 +174,8 @@ const attachFallback = (app) => {
 
         // The container answers a hung page by retrying for ever behind a network error.
         const fail = (what, error) => {
-            postmortem.note('upstream', `${what} on ${route.url.slice(0, 90)}: ${postmortem.describe(error)}`);
-            dev.journal.service('failed', `${what} ${route.url.slice(0, 110)}`);
+            postmortem.note('upstream', `${what} on ${safeUrl(route.url).slice(0, 90)}: ${postmortem.describe(error)}`);
+            dev.journal.service('failed', `${what} ${safeUrl(route.url).slice(0, 110)}`);
 
             if (res.headersSent) return res.destroy();
             return res.status(500).type('text/plain').send(`tube: ${what}`);
@@ -176,7 +183,7 @@ const attachFallback = (app) => {
 
         return send(route.url, req, headers)
             .then((response) => {
-                if (route.isBypass) dev.journal.service('answered', `${response.status} ${route.url.slice(0, 110)}`);
+                if (route.isBypass) dev.journal.service('answered', `${response.status} ${safeUrl(route.url).slice(0, 110)}`);
 
                 const contentType = response.headers.get('content-type') || '';
                 const textual = TEXTUAL.some((type) => contentType.indexOf(type) !== -1);
