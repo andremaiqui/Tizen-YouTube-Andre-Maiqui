@@ -28987,12 +28987,16 @@ var require_localTransport = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		return host === "localhost" || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(host);
 	};
 	var insecureLanRequest = (req) => !(req.socket && req.socket.encrypted) && !isLoopbackHost(req.headers && req.headers.host);
+	var pathnameOf = (url) => {
+		try {
+			return URL.parse(url).pathname || "/";
+		} catch (e) {
+			return "/";
+		}
+	};
 	var isGoogleAuthRoute = (route, req) => {
 		const host = String(route.host || "").toLowerCase().replace(/:\d+$/, "");
-		let pathname = "/";
-		try {
-			pathname = URL.parse(route.url).pathname || "/";
-		} catch (e) {}
+		const pathname = pathnameOf(route.url);
 		const accountHost = host === "accounts.google.com" || host === "accounts.youtube.com" || host.endsWith(".accounts.google.com");
 		const googleAuthPath = (/(?:^|\.)google\.com$/.test(host) || /(?:^|\.)youtube\.com$/.test(host)) && /(?:^|\/)(?:signin|sign-in|login|oauth(?:2)?|servicelogin|accountchooser|addsession|challenge|identifier|password)(?:\/|$)/i.test(pathname);
 		const raw = String(req.url || "");
@@ -29124,7 +29128,7 @@ var require_pageLines = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // lib/stamp.js
 var require_stamp = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var BUILD_STAMP = "1.6.5-0918b9a-dirty";
+	var BUILD_STAMP = "1.6.5-e707ff4-dirty";
 	module.exports = { STAMP: BUILD_STAMP.indexOf("TUBE_STAMP") === -1 ? BUILD_STAMP : "unstamped" };
 }));
 // lib/links.js

@@ -15,10 +15,13 @@ const isLoopbackHost = (value) => {
 const insecureLanRequest = (req) => !(req.socket && req.socket.encrypted)
     && !isLoopbackHost(req.headers && req.headers.host);
 
+const pathnameOf = (url) => {
+    try { return URL.parse(url).pathname || '/'; } catch (e) { return '/'; }
+};
+
 const isGoogleAuthRoute = (route, req) => {
     const host = String(route.host || '').toLowerCase().replace(/:\d+$/, '');
-    let pathname = '/';
-    try { pathname = URL.parse(route.url).pathname || '/'; } catch (e) { }
+    const pathname = pathnameOf(route.url);
 
     const accountHost = host === 'accounts.google.com'
         || host === 'accounts.youtube.com'
