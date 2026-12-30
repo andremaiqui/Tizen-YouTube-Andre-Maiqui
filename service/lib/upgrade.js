@@ -7,6 +7,7 @@ const https = require('https');
 const URL = require('url');
 
 const postmortem = require('./postmortem.js');
+const { safeUrl } = require('./safeUrl.js');
 const { isAllowedWebSocketTarget } = require('./hostPolicy.js');
 
 // An upgrade arrives in one of two shapes: absolute-form from a client using us as a proxy, or
@@ -107,7 +108,7 @@ const attach = (server, options) => {
             upstream.pipe(socket);
             socket.pipe(upstream);
 
-            postmortem.note('upgrade', `open ${target.host}:${target.port}${target.path}`);
+            postmortem.note('upgrade', `open ${target.host}:${target.port}${safeUrl(target.path)}`);
 
             const close = () => {
                 if (moved.closed) return;

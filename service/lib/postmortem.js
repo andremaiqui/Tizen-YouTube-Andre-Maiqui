@@ -2,6 +2,7 @@
 
 const { appendFileSync, readFileSync, statSync, renameSync, mkdirSync } = require('fs');
 const { dirname } = require('path');
+const { safeText } = require('./safeUrl.js');
 
 const LOG = process.env.TUBE_LOG || '/home/owner/share/tube/service.log';
 const MAX_BYTES = 64 * 1024;
@@ -38,7 +39,7 @@ const remember = (what, text) => {
 };
 
 const note = (what, detail) => {
-    const text = describe(detail);
+    const text = safeText(describe(detail));
     remember(what, text);
 
     try {
